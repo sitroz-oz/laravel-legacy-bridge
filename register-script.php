@@ -5,7 +5,8 @@
  *
  * The script performs the following operations:
  * 1. Checks if the LaraBridgeServiceProvider is already registered.
- * 2. If not, it finds the appropriate position to insert the provider registration in the `config/app.php` file.
+ * 2. If not, it finds the appropriate position to insert the provider registration in the `config/app.php`
+ *    or `bootstrap/providers.php` file.
  * 3. Adds the provider and updates the configuration file.
  * 4. Verifies if the provider was registered successfully, and if not, rolls back the changes.
  *
@@ -15,14 +16,6 @@
 
 
 # region Func
-function after($string, $needle, $offset = 0){
-    $pos = mb_strpos($string, $needle, $offset);
-    if ($pos === FALSE){
-        return $string;
-    }
-
-    return mb_substr($string, $pos + mb_strlen($needle));
-}
 function afterLast($string, $needle, $offset = 0){
     $pos = mb_strrpos($string, $needle, $offset);
     if ($pos === FALSE){
@@ -33,14 +26,6 @@ function afterLast($string, $needle, $offset = 0){
 }
 function before($string, $needle){
     $pos = mb_strpos($string, $needle);
-    if ($pos === FALSE){
-        return $string;
-    }
-
-    return mb_substr($string, 0, $pos);
-}
-function beforeLast($string, $needle){
-    $pos = mb_strrpos($string, $needle);
     if ($pos === FALSE){
         return $string;
     }
@@ -94,7 +79,7 @@ function getLineNumberAtPosition($string, $position)
 
 function assertArtisanRegisteredCommand($laravelPath){
     $artisanPath = $laravelPath.DIRECTORY_SEPARATOR.'artisan';
-    $command = '"'.PHP_BINARY.'"' . ' ' . $artisanPath . ' list';
+    $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($artisanPath) . ' list';
     exec($command, $output, $return_var);
 
     if ($return_var !== 0){
@@ -114,8 +99,12 @@ function assertArtisanRegisteredCommand($laravelPath){
 
 #endregion
 
-$vendorPath = before(__DIR__, DIRECTORY_SEPARATOR.'sitroz');
-$laravelPath = beforeLast($vendorPath, DIRECTORY_SEPARATOR);
+// vendor/sitroz/laravel-legacy-bridge
+$laravelPath = dirname(dirname(dirname(__DIR__)));
+if (!file_exists($laravelPath.DIRECTORY_SEPARATOR.'artisan')) {
+    // the package is a symlink
+    $laravelPath = getcwd();
+}
 
 // make sure laravel works and changes required
 try {
@@ -126,7 +115,8 @@ try {
     }
 } catch (Exception $e) {
     echo 'Something went wrong. Unable to modify config file in auto mode.'."\n";
-    exit($e->getMessage());
+    echo $e->getMessage()."\n";
+    exit(1);
 }
 
 # region modifying content
@@ -135,7 +125,21 @@ $appConfigPath = $laravelPath.
     DIRECTORY_SEPARATOR.'config'.
     DIRECTORY_SEPARATOR.'app.php';
 
+// Since Laravel 11 providers are listed in a separate file
+$providersPath = $laravelPath.
+    DIRECTORY_SEPARATOR.'bootstrap'.
+    DIRECTORY_SEPARATOR.'providers.php';
+if (file_exists($providersPath)) {
+    $appConfigPath = $providersPath;
+}
+
 $configContent = file_get_contents($appConfigPath);
+
+if (strpos($configContent, 'AppServiceProvider::class') === FALSE) {
+    echo 'Unable to find the list of service providers in '.$appConfigPath."\n";
+    echo 'Add this line to it: Sitroz\LaraBridge\LaraBridgeServiceProvider::class,'."\n";
+    exit(1);
+}
 
 $position = findPositionToPaste($configContent);
 
@@ -158,14 +162,15 @@ file_put_contents($appConfigPath, $modifiedConfig);
 # region test and rollback if it needs
 
 try {
-    if (!assertArtisanRegisteredCommand($laravelPath)){
-        echo 'Something went wrong. Unable to modify config file in auto mode.'."\n";
-        echo "Revert changes back";
-        file_put_contents($appConfigPath, $configContent);
-    }
+    $isRegistered = assertArtisanRegisteredCommand($laravelPath);
 } catch (Exception $e) {
-    echo 'Something went wrong. Unable to modify config file in auto mode.'."\n";
-    echo "Revert changes back";
+    $isRegistered = FALSE;
+}
+if (!$isRegistered) {
+    file_put_contents($appConfigPath, $configContent);
+    echo "\n".'Something went wrong. Unable to modify config file in auto mode.'."\n";
+    echo "The changes are reverted\n";
+    exit(1);
 }
 
 # endregion
