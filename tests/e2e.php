@@ -161,7 +161,8 @@ $edit = "\n// my own line\n";
 file_put_contents("$app/bootstrap/app.php", $edit, FILE_APPEND);
 $result = artisan(['laraBridge:remove', '--force']);
 check('remove with composer', $result[0] === 0, $result[1]);
-check('package is removed', !is_dir("$app/vendor/".PACKAGE) && strpos(file_get_contents("$app/composer.json"), '"'.PACKAGE.'":') === false);
+$require = json_decode(file_get_contents("$app/composer.json"), true)['require'];
+check('package is removed', !is_dir("$app/vendor/".PACKAGE) && !isset($require[PACKAGE]));
 $content = file_get_contents("$app/bootstrap/app.php");
 check('own changes in bootstrap/app.php are kept', substr($content, -strlen($edit)) === $edit);
 file_put_contents("$app/bootstrap/app.php", substr($content, 0, -strlen($edit)));
@@ -305,7 +306,7 @@ PHP
 include_once __DIR__.'/../laravel/bootstrap/init.php';
 $a = [];
 echo $a[1];
-echo '[after warning]';
+echo '[after', ' warning]'; // in two parts: the error page of Laravel shows this source
 PHP
         ,
     ];

@@ -19,7 +19,8 @@ abstract class BaseCommand extends Command
 
     protected function runApplicationTest()
     {
-        $command = 'php ' . realpath(base_path('artisan')) . " list";
+        // the PHP we are running on, "php" from PATH may be another version
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(base_path('artisan')) . ' list';
         exec($command, $output, $resultCode);
 
         if ($resultCode === 0) {
@@ -70,11 +71,19 @@ abstract class BaseCommand extends Command
         }
     }
 
-    protected function newLine($lines = 1)
+    /**
+     * Laravel has this method since version 8, there it is public.
+     *
+     * @param int $lines
+     * @return $this
+     */
+    public function newLine($lines = 1)
     {
         for ($i = 0; $i < $lines; $i++) {
             $this->line('');
         }
+
+        return $this;
     }
 
     protected function twoColumnDetail($left, $right)

@@ -2,10 +2,18 @@
 
 namespace Sitroz\LaraBridge\Bootstrap;
 
-use App\Http\Kernel;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
 
-class HttpKernel extends Kernel
+/*
+ * Since Laravel 11 a new application has no App\Http\Kernel, its settings live in bootstrap/app.php.
+ * The alias stays in this file: a separate one would not be found by an authoritative class map.
+ */
+class_alias(
+    class_exists('App\Http\Kernel') ? 'App\Http\Kernel' : 'Illuminate\Foundation\Http\Kernel',
+    __NAMESPACE__.'\BaseKernel'
+);
+
+class HttpKernel extends BaseKernel
 {
 
     /**

@@ -2,14 +2,12 @@
 
 namespace Sitroz\LaraBridge\Console;
 
-use Illuminate\Console\Command;
-use Sitroz\LaraBridge\LaraBridge;
 use Sitroz\LaraBridge\LaraBridgeServiceProvider;
-use Symfony\Component\Console\Exception\RuntimeException;
 
 class InstallationCommand extends BaseCommand
 {
     const SUCCESS = 0;
+    const FAILURE = 1;
 
     protected $signature = 'laraBridge:install {--force : Overwrite any existing files}';
 
@@ -39,6 +37,10 @@ class InstallationCommand extends BaseCommand
     private function handleInstallation()
     {
         $this->line('Run install');
+
+        $published = array_filter([base_path('bootstrap/init.php'), config_path('laraBridge.php')], function ($file) {
+            return !file_exists($file);
+        });
         $this->call('vendor:publish', [
             '--provider' => LaraBridgeServiceProvider::class,
             '--force' => $this->option('force'),
@@ -46,95 +48,65 @@ class InstallationCommand extends BaseCommand
 
         $this->info('Modifying files');
 
-        $this->modifyAppFile();
-
-        return self::SUCCESS;
-    }
-
-    private function modifyAppFile()
-    {
-        $path = base_path('/bootstrap/app.php');
-        $realPath = realpath($path);
-        $raw = file_get_contents($path);
-
-        if ($this->ensureAppFileModified($raw, $realPath)){
-            return;
-        }
-
-        $backupFilePath = $this->createBackupFile($raw, $path);
-        $this->modifyAppContent($raw, $path, $realPath);
-
-        if ($this->runApplicationTest()){
+        if ($this->modifyAppFile()) {
             $this->info('Installation completed successfully');
-            return;
+            return self::SUCCESS;
         }
 
-        $this->restoreFromBackUpFile($path, $backupFilePath);
-        $this->error("Installation failed");
+        // init.php is useless without our code in app.php
+        foreach ($published as $file) {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+        }
+        $this->error('Installation failed');
+
+        return self::FAILURE;
     }
 
     /**
-     * ensure app.php not contains needle code to prevent duplicates
-     *
-     * @param $raw string file content
-     * @param $realPath string realpath to file
-     * @return bool TRUE if file modified
+     * @return bool TRUE if the package is installed
      */
-    private function ensureAppFileModified ($raw, $realPath)
+    private function modifyAppFile()
     {
-        if (str_contains($raw, 'LaraBridge::init')){
-            if ($this->isInstalled()){
-                $this->twoColumnDetail(sprintf(
-                    'File [%s] already modified',
-                    str_replace(base_path().'/', '', $realPath)
-                ), '<fg=yellow;options=bold>SKIPPED</>');
-                return TRUE;
-            }
+        $path = base_path('bootstrap/app.php');
+        $raw = file_get_contents($path);
 
-            $this->twoColumnDetail(sprintf(
-                'Modifying file [%s]',
-                str_replace(base_path().'/', '', $realPath)
-            ), '<fg=red;options=bold>ERROR</>');
-
-            $this->newLine(2);
-
-            $this->error(
-                'The file has already been modified, ' .
-                'but the package has not been initialized.');
-            $this->newLine(2);
+        if (AppFile::isPatched($raw)) {
+            $this->error('The file bootstrap/app.php has already been modified, but the package has not been initialized.');
             $this->line('The code may be commented out.');
-            $this->line('You need check the file '. realpath(base_path('/bootstrap/app.php')));
-            $this->newLine();
-            $this->line('To use LaraBridge package app.php should contains such code:');
-            $this->line("if (class_exists(\Sitroz\LaraBridge\LaraBridge::class)){\n".
-                '    \Sitroz\LaraBridge\LaraBridge::init($app);'."\n".
-                "}");
-            return TRUE;
-
+            $this->showManualInstruction();
+            return FALSE;
         }
+
+        $content = AppFile::patch($raw);
+        if ($content === NULL) {
+            $this->error('There is no "return" of the application in bootstrap/app.php.');
+            $this->showManualInstruction();
+            return FALSE;
+        }
+
+        $backupFilePath = $this->createBackupFile($raw, $path);
+        file_put_contents($path, $content);
+        $this->twoColumnDetail('Modifying file [bootstrap/app.php]', '<fg=green;options=bold>DONE</>');
+
+        if ($this->runApplicationTest()) {
+            unlink($backupFilePath);
+            return TRUE;
+        }
+
+        $this->restoreFromBackUpFile($path, $backupFilePath);
 
         return FALSE;
     }
 
-    public function modifyAppContent($raw, $path, $realPath)
+    private function showManualInstruction()
     {
-        $lastPos = (int) strrpos($raw, 'return $app;');
-
-        // find previous code string
-        $offset = (0 - strlen($raw) + $lastPos);
-        $pastePosition = max(
-                strrpos($raw, ";\n", $offset),
-                strrpos($raw, "}\n", $offset)
-            ) + 2;
-
-        $newContent = substr($raw, 0, $pastePosition);
-        $newContent.= file_get_contents(__DIR__.'/../../bootstrap/app_extra_code');
-        $newContent.= substr($raw, $pastePosition);
-        file_put_contents($path, $newContent);
-
-        $this->twoColumnDetail(sprintf(
-            'Modifying file [%s]',
-            str_replace(base_path().'/', '', $realPath)
-        ), '<fg=green;options=bold>DONE</>');
+        $this->newLine();
+        $this->line('To use LaraBridge the file '.base_path('bootstrap/app.php').' should contain such code before "return $app;":');
+        $this->line("if (class_exists(\Sitroz\LaraBridge\LaraBridge::class)){\n".
+            '    \Sitroz\LaraBridge\LaraBridge::init($app);'."\n".
+            "}");
+        $this->newLine();
     }
 }
