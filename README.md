@@ -22,6 +22,14 @@ This package allows you to use all the familiar and powerful functionality of la
 - **Laravel**: 5.4
 - **PHP**: 5.6
 
+LaraBridge is a package designed to provide seamless integration of Laravel functionality into your existing PHP projects.
+With extensive features including HTTP request handling, dependency file inclusion, 
+and automatic installation/removal, LaraBridge enhances your application 
+without interfering with standard Laravel behavior. 
+Even error handling can be easily managed or disabled for HTTP requests 
+to ensure your project runs smoothly. 
+Enhance your PHP project with the power of Laravel using LaraBridge
+
 ## Usage
 
 Suppose your project is located in the `/path1/path2/my-project` directory. Follow these steps:

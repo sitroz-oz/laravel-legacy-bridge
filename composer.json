@@ -1,6 +1,6 @@
 {
     "name": "sitroz/laravel-legacy-bridge",
-    "description": "This package allows you to use all the familiar and powerful functionality of laravel as a library for an existing project",
+    "description": "This package allows you to use all the familiar and powerful functionality of laravel as a library for an existing project.",
     "type": "library",
     "version": "1.0.0",
     "keywords": [
