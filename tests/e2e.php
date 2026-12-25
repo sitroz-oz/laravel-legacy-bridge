@@ -297,7 +297,7 @@ function create_legacy_project($dir)
 include __DIR__.'/../laravel/bootstrap/init.php';
 include __DIR__.'/../laravel/bootstrap/init.php';
 config(['database.connections.probe' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
-$rows = Illuminate\Support\Facades\DB::connection('probe')->select('select 1 + 1 as s');
+$rows = DB::connection('probe')->select('select 1 + 1 as s');
 echo '[db='.$rows[0]->s.' collection='.collect([1, 2, 3])->sum().' requirement='.legacy_function().']';
 PHP
         ,
